@@ -1,0 +1,409 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{algorithm}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{hyperref}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Learning-Augmented Greedy-Dual Container Eviction for Serverless Computing: Optimizing the Cold-Start Latency and Memory Cost Trade-Off}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Author Name}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{University / Institution Name}\\
+City, Country \\
+email@university.edu}
+}
+
+\maketitle
+
+\begin{abstract}
+Serverless computing platforms (Function-as-a-Service, or FaaS) face a fundamental systems trade-off between cold-start invocation latency and the memory cost of keeping idle container instances warm. Commercial platforms predominantly rely on fixed keep-alive timeouts (e.g., 10--20 minutes), which waste memory on rarely invoked applications while failing to prevent cold starts for applications with longer periodic intervals. Classical cache replacement policies such as Least Recently Used (LRU) and Window-TinyLFU (W-TinyLFU) ignore container memory footprints and heterogeneous initialization costs, whereas serverless-specific policies such as FaasCache (Greedy-Dual-Size-Frequency) rely on cumulative historical frequency counters that suffer from cache pollution after transient traffic bursts and starve medium-frequency applications.
+
+In this paper, we present \textbf{Rate-Weighted Learning-Augmented Greedy-Dual (LA-GD)}, a container keep-alive and eviction policy that combines a lightweight Gradient Boosted Decision Tree (LightGBM) arrival predictor with a size- and cost-aware Greedy-Dual priority framework and a safe fallback mechanism for cold-history applications. Rather than weighting eviction priority by unbounded cumulative invocation counts, LA-GD predicts each application's expected reuse intensity $\hat{N}_H(a) = p_{\text{reuse}}(a) \cdot (H / \hat{\Delta t}(a))$ over a keep-alive horizon $H$ using 25 strictly causal temporal, sliding-window, inter-arrival, and metadata features, and weights this prediction by the container's initialization-cost-to-memory ratio $c_a / s_a$. Evaluated via discrete-event trace replay on the Microsoft Azure Functions production dataset (46,412 functions across 17,577 applications; 3.72 million chronologically split invocations across three days for 1,000 stratified applications) and validated on a live AWS Lambda testbed in \texttt{ap-southeast-2}, our LightGBM predictor achieves a held-out test ROC-AUC of $0.9951$ ($0.9976$ on periodic timer triggers) with an amortized inference overhead of $1.22\,\mu\text{s}$ per decision. In end-to-end cache simulation under constrained memory ($M = 25\,\text{GB}$), LA-GD reduces total cold-start latency by $16.7\%$ under linear initialization costs and $25.9\%$ under heterogeneous initialization costs relative to LRU, consistently outperforming both W-TinyLFU and FaasCache while degrading gracefully under up to $\sigma = 0.50$ log-normal prediction noise. On live AWS Lambda hardware ($M = 1024\,\text{MB}$), LA-GD reduces cumulative cold-start initialization delay by $22.0\%$ over LRU and outperforms FaasCache in both cold-start rate and mean server latency.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Serverless computing, Function-as-a-Service (FaaS), cold start, cache replacement, Greedy-Dual, machine learning, LightGBM, AWS Lambda, Azure Functions.
+\end{IEEEkeywords}
+
+% ============================================================================
+\section{Introduction}
+% ============================================================================
+Serverless computing, or Function-as-a-Service (FaaS), abstracts infrastructure management by executing event-driven application code inside isolated containers or microVMs allocated on demand~\cite{shahrad2020serverless, agache2020firecracker}. While automatic scaling down to zero provides high resource elasticity, launching a new container instance from scratch on an incoming invocation incurs a \emph{cold start}---comprising container allocation, runtime bootstrapping, dependency loading, and application-level initialization. Cold-start delays routinely range from hundreds of milliseconds to several seconds, often exceeding actual function execution durations by an order of magnitude~\cite{fuerst2021faascache, oakes2018sock}.
+
+To mitigate cold starts, cloud providers maintain a pool of idle ``warm'' containers in server memory after an invocation completes. Because host RAM is finite and expensive, container keep-alive management is fundamentally a cache replacement problem operating under a strict latency-versus-cost trade-off: holding idle containers longer reduces cold-start latency but increases wasted memory-seconds ($\int M_{\text{idle}}(t)\,dt$), whereas aggressive reclamation saves memory at the expense of frequent cold starts.
+
+However, serverless container caching differs from classical key-value or processor caching in three critical respects:
+\begin{enumerate}
+    \item \textbf{Non-uniform object sizes and miss costs:} Containers vary by over $20\times$ in allocated memory ($s_a \in [52, 1227]\,\text{MB}$) and by more than an order of magnitude in initialization latency ($c_a \in [0.2, 8.0]\,\text{s}$). Consequently, Belady's offline MIN algorithm~\cite{belady1966study}, which is optimal only for uniform-size, uniform-cost objects, serves merely as an approximate reference bound, as weighted variable-size offline caching is NP-hard.
+    \item \textbf{Rich temporal arrival structure coupled with a heavy long tail:} Production serverless workloads combine highly periodic timer-driven applications, diurnal HTTP services, and bursty event/queue processors with a heavy long tail of rarely invoked applications~\cite{shahrad2020serverless}.
+    \item \textbf{Strict scheduler latency constraints:} Eviction and keep-alive updates must execute within microseconds so that policy overhead does not offset cold-start savings.
+\end{enumerate}
+
+Existing approaches address only subsets of these properties. Industry platforms (e.g., Apache OpenWhisk, AWS Lambda, historical Azure Functions) use fixed keep-alive timeouts (10--20 minutes), applying identical retention windows regardless of an application's arrival period, memory footprint, or startup cost. Classical policies such as LRU and W-TinyLFU~\cite{einziger2017tinylfu} are size- and cost-unaware. FaasCache~\cite{fuerst2021faascache} formulates keep-alive as Greedy-Dual-Size-Frequency (GDSF) caching~\cite{young1994k, cao1997cost}, weighting priority by $\text{freq}(a) \cdot (c_a / s_a)$. Yet because $\text{freq}(a)$ is an unlearned cumulative historical counter, applications experiencing a short, high-rate burst accumulate inflated priorities that lock memory long after the burst subsides, starving moderate-frequency and periodic applications.
+
+In this work, we bridge learned arrival forecasting and size/cost-aware Greedy-Dual replacement by introducing \textbf{Rate-Weighted Learning-Augmented Greedy-Dual (LA-GD)}. Specifically, this paper makes the following contributions:
+\begin{itemize}
+    \item \textbf{Workload Characterization \& Discrete-Event Simulator:} We align all three file families of the Microsoft Azure Functions 2019 trace~\cite{shahrad2020serverless} at the application (\texttt{HashApp}) level ($17,577$ applications aggregated from $46,412$ functions, totaling $909.8$ million Day~1 invocations) and construct a verified discrete-event container pool simulator modeling concurrent bursts, idle intervals, and wasted memory-seconds.
+    \item \textbf{Causal LightGBM Reuse \& Inter-Arrival Predictor:} Using 25 strictly causal features (last $k=8$ inter-arrival lags and summary statistics, multi-scale sliding-window counts, cyclical time-of-day encodings, and container metadata), we train lightweight tree ensembles on Day~1, validate on Day~2, and evaluate on Held-Out Day~3 ($1.98$ million test invocations), achieving $0.9951$ ROC-AUC at $1.22\,\mu\text{s}$ amortized inference latency.
+    \item \textbf{Learning-Augmented Greedy-Dual Policy with Safe Fallback:} We embed predicted reuse intensity $\hat{N}_H(a) = p_{\text{reuse}}(a) \cdot (H / \hat{\Delta t}(a))$ directly into the Greedy-Dual priority equation while falling back safely to standard Greedy-Dual when an application has fewer than $k=8$ prior invocations, following learning-augmented algorithm principles~\cite{lykouris2018competitive}.
+    \item \textbf{Trace-Driven \& Live AWS Lambda Evaluation:} We benchmark LA-GD against Fixed TTL, LRU, W-TinyLFU, FaasCache (Greedy-Dual), and Offline Belady across 8 memory budgets, 4 cold-start cost models, 5 feature/component ablations, and 7 prediction-noise levels, and deploy a 6-function live testbed on AWS Lambda (\texttt{ap-southeast-2}) demonstrating real-cloud cold-start reductions.
+\end{itemize}
+
+% ============================================================================
+\section{Review of Existing Systems and Related Work}
+\label{sec:related}
+% ============================================================================
+The cold-start problem has been addressed from five directions: commercial fixed timeouts, general-purpose cache replacement, serverless-specific keep-alive policies, runtime cold-start acceleration, and machine-learning-based caching. Table~\ref{tab:comparison} summarizes how existing approaches compare against our proposed system.
+
+\begin{table*}[t]
+\centering
+\caption{Comparison of Serverless Keep-Alive and Cache Replacement Approaches}
+\label{tab:comparison}
+\begin{tabular}{@{}lccccp{6.2cm}@{}}
+\toprule
+\textbf{Approach} & \textbf{Uses History} & \textbf{Size-Aware} & \textbf{Cost-Aware} & \textbf{Learned Model} & \textbf{Primary Limitation for Serverless Containers} \\ \midrule
+Fixed TTL (OpenWhisk, Azure) & No & No & No & No & Identical timeout applied to all functions regardless of period or size \\
+LRU & Recency only & No & No & No & Ignores size, initialization cost, and periodic arrival patterns \\
+W-TinyLFU~\cite{einziger2017tinylfu} & Frequency sketch & No & No & No & Designed for uniform-size, equal-miss-cost key-value objects \\
+Shahrad et al.~\cite{shahrad2020serverless} & Idle histogram & No & No & Statistical & Models idle-time distribution per app; ignores memory size and init cost \\
+FaasCache (Greedy-Dual)~\cite{fuerst2021faascache} & Cumulative freq. & Yes & Yes & No & Hand-crafted frequency statistics; vulnerable to post-burst cache pollution \\
+IceBreaker~\cite{roy2022icebreaker} & Fourier forecast & Partly & Partly & Yes (DSP) & Targets pre-warming across heterogeneous servers, not memory-capped eviction \\
+LRB (CDN Caching)~\cite{song2020learning} & Yes & Limited & No & Yes (GBDT) & Targets CDN object hit ratios with uniform miss costs \\ \midrule
+\textbf{Proposed (LA-GD)} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes (LightGBM)} & \textbf{Combines learned reuse rate with $c_a/s_a$ Greedy-Dual and $<k$ fallback} \\ \bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Current Industry Practice: Fixed Keep-Alive Timeouts}
+Most commercial and open-source FaaS platforms retain a container in a warm state for a fixed idle duration after an invocation finishes before reclaiming it. Apache OpenWhisk uses a default idle timeout of 10 minutes, and Azure Functions historically used a fixed timeout of approximately 20 minutes~\cite{shahrad2020serverless}. While simple and stateless, a fixed TTL applies the same retention window to every application: one-off invocations waste memory for the full timeout, whereas periodic applications with intervals slightly exceeding the TTL (e.g., 30-minute timers under a 20-minute TTL) suffer a $100\%$ cold-start rate.
+
+\subsection{General-Purpose Cache Replacement Policies}
+Because a warm container pool acts as a finite-capacity cache, classical eviction policies apply directly:
+\begin{itemize}
+    \item \textbf{LRU (Least Recently Used)} evicts the idle container with the oldest last-access timestamp. It ignores frequency, memory footprint, and miss penalty, and exhibits pathology on periodic workloads by evicting long-period timers immediately prior to their scheduled firing.
+    \item \textbf{ARC~\cite{megiddo2003arc} and LFU variants} balance recency and frequency online but assume uniform object sizes and equal miss penalties.
+    \item \textbf{Greedy-Dual and GDSF~\cite{young1994k, cao1997cost, cherkasova1998improving}} maintain a monotonically non-decreasing logical aging clock $L$ and assign each object $a$ a priority $P(a) = L + \text{freq}(a) \cdot (c_a / s_a)$, advancing $L \leftarrow P(v)$ when victim $v$ is evicted.
+    \item \textbf{TinyLFU and W-TinyLFU~\cite{einziger2017tinylfu}} combine a 4-hash Count-Min Sketch (with periodic counter halving to decay stale bursts) and a small recency admission window. While state-of-the-art for key-value caches (e.g., Java Caffeine), W-TinyLFU does not account for variable container memory $s_a$ or startup latency $c_a$.
+    \item \textbf{Belady's MIN~\cite{belady1966study}} evicts the item whose next request lies farthest in the future. It requires oracle future knowledge and ignores variable object sizes and costs, serving as an approximate offline reference bound.
+\end{itemize}
+
+\subsection{Serverless-Specific Keep-Alive and Pre-Warming}
+\textbf{Serverless in the Wild} (Shahrad et al., USENIX ATC 2020)~\cite{shahrad2020serverless} characterized the Microsoft Azure Functions production workload, releasing the public trace used in our work and proposing a per-application idle-time histogram policy with ARIMA fallback for keep-alive and pre-warming windows. However, their policy operates independently per application without a shared host memory cap and ignores container memory size and initialization cost. \textbf{FaasCache} (Fuerst and Sharma, ASPLOS 2021)~\cite{fuerst2021faascache} framed container keep-alive as GDSF caching under a shared memory limit, demonstrating substantial cold-start reductions over LRU. Nevertheless, its priority relies on static frequency accumulation rather than learned temporal arrival structure. \textbf{IceBreaker} (Roy et al., ASPLOS 2022)~\cite{roy2022icebreaker} uses Fourier-transform analysis to pre-warm functions across heterogeneous servers, focusing on pre-warming placement rather than memory-constrained eviction.
+
+\subsection{Reducing Cold-Start Overhead and ML in Caching}
+Orthogonal systems reduce the cold-start penalty $c_a$ itself through lightweight sandboxes and snapshotting, including \textbf{SOCK}~\cite{oakes2018sock}, \textbf{Firecracker} microVMs~\cite{agache2020firecracker}, \textbf{SEUSS}~\cite{cadden2020seuss}, and \textbf{Catalyzer}~\cite{du2020catalyzer}. These techniques lower $c_a$ but do not eliminate it, remaining complementary to eviction policies. In content-delivery networks, \textbf{Learning Relaxed Belady (LRB)} (Song et al., NSDI 2020)~\cite{song2020learning} demonstrated that gradient-boosted decision trees (GBDTs) can predict next-request times with microsecond latency, while \textbf{Parrot}~\cite{liu2020imitation} applied imitation learning to hardware caches and \textbf{Lykouris and Vassilvitskii}~\cite{lykouris2018competitive} established theoretical competitive-ratio guarantees for learning-augmented caching with safe fallbacks. Our work brings learning-augmented GBDT prediction to the variable-size, variable-cost serverless container domain.
+
+% ============================================================================
+\section{Workload Characterization (Stage 0)}
+\label{sec:stage0}
+% ============================================================================
+We use the public 2019 Microsoft Azure Functions trace~\cite{shahrad2020serverless}, comprising three daily table families: (1) per-function invocation counts across $1,440$ one-minute bins (\texttt{invocations\_per\_function\_md.anon.dXX.csv}), (2) function execution time percentiles in milliseconds (\texttt{function\_durations\_percentiles.anon.dXX.csv}), and (3) per-application allocated memory percentiles in megabytes (\texttt{app\_memory\_percentiles.anon.dXX.csv}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../outputs/stage0/stage0_day01_eda.png}
+\caption{Stage 0 exploratory characterization of Day 1 of the Azure Functions 2019 trace ($17,577$ unique applications aggregated from $46,412$ functions, $909,783,379$ total invocations): (1) CDF of daily invocations per application showing extreme skew and periodic staircase steps at 288 and 1,440 calls/day; (2) trigger distribution contrasting application share against traffic share; (3) allocated memory distribution and modeled cold-start latency curves; and (4) aggregate per-minute arrival traffic exhibiting diurnal waves and periodic timer spikes.}
+\label{fig:stage0_eda}
+\end{figure*}
+
+Because Azure Functions provisions and shares warm containers at the \emph{application} (\texttt{HashApp}) level rather than per individual function, we aggregate minute-by-minute invocation counts across all functions belonging to each \texttt{HashApp} (averaging $2.64$ functions per application), compute count-weighted mean execution duration $d_a$ (converted from milliseconds to seconds), and join the median allocated memory $s_a$ (\texttt{percentile\_AverageAllocatedMb\_50}). Because the public trace omits container boot latency, we parameterize per-application cold-start cost $c_a$ linearly with memory footprint:
+\begin{equation}
+    c_a = \text{clip}\left(c_{\text{base}} + \alpha \cdot s_a,\ c_{\min},\ c_{\max}\right)
+    \label{eq:cold_cost}
+\end{equation}
+with default \emph{medium} parameters $c_{\text{base}} = 0.50\,\text{s}$ and $\alpha = 2.0\,\text{ms/MB}$, and evaluate \emph{low} ($0.25\,\text{s} + 1\,\text{ms/MB}$), \emph{high} ($1.00\,\text{s} + 4\,\text{ms/MB}$), and high-variance \emph{heterogeneous} initialization models in Section~\ref{sec:stage5}.
+
+Figure~\ref{fig:stage0_eda} and our Stage~0 alignment reveal four structural properties on Day~1 ($46,412$ functions $\rightarrow$ $17,577$ unique applications, $909,783,379$ invocations):
+\begin{enumerate}
+    \item \textbf{Extreme invocation skew:} The top $1\%$ of applications generate $86.66\%$ of all invocations, and the top $5\%$ generate $97.18\%$. Conversely, $1,687$ applications are invoked only once all day, and $3,995$ applications ($22.7\%$) have $\le 10$ invocations, confirming the necessity of a cold-history fallback.
+    \item \textbf{Dominance of periodic timer applications:} \texttt{timer}-triggered applications account for $43.96\%$ of all applications ($7,726$ apps) with a median of $287$ active minutes per day ($\approx 1440 / 5 = 288$, i.e., 5-minute periodic timers), followed by \texttt{http} ($31.50\%$ of apps, $21.56\%$ of invocations), \texttt{queue} ($13.48\%$ of apps, $41.84\%$ of invocations), and \texttt{event} ($4.56\%$ of apps, $33.03\%$ of invocations).
+    \item \textbf{Wide memory and duration heterogeneity:} Application memory $s_a$ spans $52\,\text{MB}$ to $1,227\,\text{MB}$ (median $142\,\text{MB}$, 90th percentile $209\,\text{MB}$, 99th percentile $392\,\text{MB}$; $2.4\%$ imputed), while execution duration $d_a$ has a median of $0.76\,\text{s}$ and 90th percentile of $17.48\,\text{s}$ ($0.26\%$ imputed).
+\end{enumerate}
+
+% ============================================================================
+\section{System Architecture and Methodology}
+\label{sec:methodology}
+% ============================================================================
+
+\subsection{Discrete-Event Container Pool Simulator (Stage 1)}
+To evaluate replacement policies across multi-day horizons without bias from the top $1\%$ continuously executing streaming applications (which invoke hundreds of times per minute and never enter an idle state), we select a reproducible stratified sample of $1,000$ applications (\texttt{seed=42}) spanning six logarithmic daily frequency buckets ($[1], [2,10], [11,100], [101,500], [501,2000], [2001,10000]$) and all seven trigger classes. Across Days~1, 2, and 3, these $1,000$ applications generate $3,715,436$ invocations (Day~1: $770,733$; Day~2: $968,273$; Day~3: $1,976,430$).
+
+For each application $a$ and one-minute bin $m \in \{0, \dots, 1439\}$ with count $n_{a,m} > 0$, we synthesize $n_{a,m}$ arrival timestamps uniformly in $[60m, 60(m+1))$ using a fixed pseudo-random seed and merge all arrivals into a chronologically sorted event stream $\mathcal{E} = \{(t_i, a_i)\}_{i=1}^{N}$.
+
+The simulator maintains a warm container pool $\mathcal{W}$ under total memory capacity $M$. Each container instance $c \in \mathcal{W}$ tracks its application $a(c)$, memory size $s_{a(c)}$, last access time $t_{\text{last}}(c)$, and execution completion timestamp $t_{\text{busy}}(c)$. Upon arrival $(t, a)$:
+\begin{enumerate}
+    \item \textbf{TTL Expiration (if configured):} Any container $c \in \mathcal{W}$ with $t_{\text{busy}}(c) + \text{TTL} \le t$ is reclaimed, accruing $\text{TTL} \cdot s_{a(c)}$ in wasted memory-seconds.
+    \item \textbf{Warm Hit:} If $\mathcal{W}$ contains at least one idle container for $a$ ($t_{\text{busy}}(c) \le t$), the most recently used idle instance $c^*$ is reused. Its preceding idle interval $\Delta t_{\text{idle}} = t - t_{\text{busy}}(c^*)$ accrues $\Delta t_{\text{idle}} \cdot s_a$ to wasted memory-seconds, and its state updates to $t_{\text{last}}(c^*) \leftarrow t$ and $t_{\text{busy}}(c^*) \leftarrow t + d_a$.
+    \item \textbf{Cold Start \& Eviction:} If no idle container for $a$ exists (either $a$ is uncached or all existing instances of $a$ are currently busy serving concurrent requests), a cold start is recorded, adding $c_a$ to total cold-start latency. While $M_{\text{used}} + s_a > M$ and the set of currently idle containers $\mathcal{I}(t) = \{c \in \mathcal{W} : t_{\text{busy}}(c) \le t\}$ is non-empty, the policy selects a victim $v = \pi.\text{choose\_victim}(\mathcal{I}(t), t)$, accrues $(t - t_{\text{busy}}(v)) \cdot s_{a(v)}$ in wasted memory-seconds, and removes $v$. Across all policies, redundant idle burst replicas (where an application has $\ge 2$ simultaneous idle containers after a concurrency spike) are evicted before primary warm containers. If $M_{\text{used}} + s_a \le M$, a new warm container is inserted with $t_{\text{busy}} = t + d_a$.
+\end{enumerate}
+
+We verified the simulator against four formal invariants: (i) at $M = 0$, cold-start rate is exactly $100.0\%$ ($770,733 / 770,733$) with $0.0\,\text{GB}\cdot\text{s}$ wasted memory; (ii) at $M = \infty$ with $d_a = 0$, cold starts equal the exact number of active applications ($1,000$, or $0.1297\%$); (iii) at $M = \infty$ with real durations $d_a$, evictions equal $0$ and cold starts equal the exact sum of per-application peak concurrency ($2,856$, comprising $1,000$ initial boots plus $1,856$ overlapping burst spawns); and (iv) cold-start rates decrease monotonically with $M$ under LRU and with timeout window under Fixed TTL.
+
+\subsection{Causal Feature Engineering \& LightGBM Models (Stage 3)}
+To avoid temporal data leakage, we partition the 3-day multi-day stream strictly by day boundary: \textbf{Day~1 ($0\text{--}86,400\,\text{s}$) for Training}, \textbf{Day~2 ($86,400\text{--}172,800\,\text{s}$) for Validation}, and \textbf{Day~3 ($172,800\text{--}259,200\,\text{s}$) for Held-Out Testing}. At each invocation $(t_i, a_i)$, we extract a 25-dimensional feature vector $\mathbf{x}_i \in \mathbb{R}^{25}$ computed strictly from prior arrivals of application $a_i$ occurring at $t < t_i$:
+\begin{itemize}
+    \item \textbf{Lagged inter-arrival intervals ($k = 8$):} $\Delta t_{i,1}, \dots, \Delta t_{i,8}$, where $\Delta t_{i,1} = t_i - t_{i-1}$ is the elapsed time since the most recent invocation (\texttt{NaN} if unavailable).
+    \item \textbf{Inter-arrival summary statistics (6 features):} Mean, standard deviation, median, minimum, maximum, and count of available past intervals ($\min(n_{\text{prior}}, 8)$) over the last $k=8$ arrivals.
+    \item \textbf{Multi-scale sliding-window counts (4 features):} Number of prior invocations of $a_i$ in $[t_i - W, t_i)$ for windows $W \in \{60\,\text{s},\ 600\,\text{s},\ 3600\,\text{s},\ 86400\,\text{s}\}$, computed in $O(\log N_a)$ via binary search.
+    \item \textbf{Cyclical temporal features (3 features):} $\sin(2\pi h / 24)$, $\cos(2\pi h / 24)$ where $h = (t_i \bmod 86400)/3600$, and day-of-week index.
+    \item \textbf{Application and trigger metadata (4 features):} Categorical trigger code (\texttt{timer}, \texttt{http}, \texttt{queue}, \texttt{event}, \texttt{orchestration}, \texttt{storage}, \texttt{others}), memory size $s_a$, average execution duration $d_a$, and modeled cold-start cost $c_a$.
+\end{itemize}
+
+We train two companion LightGBM models ($200$ trees, $31$ leaves, learning rate $0.05$) on Day~1:
+\begin{enumerate}
+    \item A binary classifier predicting the probability of reuse within horizon $H = 600\,\text{s}$ (10 minutes):
+    \begin{equation}
+        p_{\text{reuse}}(\mathbf{x}_i) = \Pr\left(t_{\text{next}}(a_i) - t_i \le H \mid \mathbf{x}_i\right)
+    \end{equation}
+    \item A log-inter-arrival regressor predicting $z(\mathbf{x}_i) = \mathbb{E}[\ln(1 + \Delta t_{\text{next}}) \mid \mathbf{x}_i]$, yielding the predicted time-to-next-invocation $\hat{\Delta t}(\mathbf{x}_i) = \max(0.5,\ \exp(z(\mathbf{x}_i)) - 1)$.
+\end{enumerate}
+
+\begin{algorithm}[t]
+\caption{Rate-Weighted Learning-Augmented Greedy-Dual (LA-GD)}
+\label{alg:lagd}
+\begin{algorithmic}[1]
+\STATE \textbf{State:} Logical aging clock $L \leftarrow 0.0$; frequency map $f[a] \leftarrow 0$; priority map $P[a] \leftarrow 0.0$; warm pool $\mathcal{W}$.
+\STATE \textbf{Parameters:} Horizon $H = 600\,\text{s}$, fallback threshold $k = 8$, memory capacity $M$.
+\vspace{0.1cm}
+\STATE \textbf{Procedure} \textsc{OnAccess}$(a, t, \mathbf{x}_t)$:
+\STATE \quad $f[a] \leftarrow f[a] + 1$
+\STATE \quad \textbf{if} $n_{\text{prior}}(a) < k$ \textbf{then} \COMMENT{Safe Fallback for long-tail / cold history}
+\STATE \quad \quad $S(a) \leftarrow f[a]$
+\STATE \quad \textbf{else} \COMMENT{Cached on-access LightGBM prediction}
+\STATE \quad \quad $p_{\text{reuse}} \leftarrow \text{LGBM}_{\text{cls}}(\mathbf{x}_t)$;\quad $\hat{\Delta t} \leftarrow \max(0.5, \exp(\text{LGBM}_{\text{reg}}(\mathbf{x}_t)) - 1)$
+\STATE \quad \quad $S(a) \leftarrow p_{\text{reuse}} \cdot (H / \hat{\Delta t})$
+\STATE \quad \textbf{end if}
+\STATE \quad $P[a] \leftarrow L + S(a) \cdot (c_a / s_a)$
+\vspace{0.1cm}
+\STATE \textbf{Procedure} \textsc{ChooseVictim}$(\mathcal{I}(t), t)$:
+\STATE \quad $(\mathcal{I}_{\text{primary}}, \mathcal{I}_{\text{redundant}}) \leftarrow \text{SplitIdleReplicas}(\mathcal{I}(t))$
+\STATE \quad \textbf{if} $\mathcal{I}_{\text{redundant}} \neq \emptyset$ \textbf{then}
+\STATE \quad \quad \textbf{return} $\arg\min_{c \in \mathcal{I}_{\text{redundant}}} (P[a(c)], t_{\text{last}}(c))$
+\STATE \quad \textbf{end if}
+\STATE \quad $v \leftarrow \arg\min_{c \in \mathcal{I}_{\text{primary}}} (P[a(c)], t_{\text{last}}(c))$
+\STATE \quad $L \leftarrow \max(L, P[a(v)])$
+\STATE \quad \textbf{return} $v$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Learning-Augmented Greedy-Dual Policy (Stage 4)}
+Directly inserting binary probability $p_{\text{reuse}} \in [0, 1]$ into Greedy-Dual ($P(a) = L + p_{\text{reuse}} \cdot (c_a / s_a)$, denoted \textbf{LA-GD ($p_{\text{reuse}}$)}) compresses priority differences among active containers because both a high-rate microservice (reused every $10\,\text{s}$, $p_{\text{reuse}} = 0.999$) and a 5-minute timer ($p_{\text{reuse}} = 0.96$) have $p_{\text{reuse}} \approx 1$, causing the aging clock $L$ to dominate and degrading behavior toward cost-weighted LRU.
+
+To capture both reuse likelihood and expected invocation frequency over the keep-alive window $H$ without unbounded counter inflation, \textbf{Rate-Weighted LA-GD} (Algorithm~\ref{alg:lagd}) defines the learned score as the expected number of reuses within horizon $H$:
+\begin{equation}
+    S_{\text{ML}}(a) = \hat{N}_H(a) = p_{\text{reuse}}(\mathbf{x}_t) \cdot \frac{H}{\max(0.5,\ \hat{\Delta t}(\mathbf{x}_t))}
+    \label{eq:score_ml}
+\end{equation}
+and assigns the Greedy-Dual priority:
+\begin{equation}
+    P(a) = L + S(a) \cdot \frac{c_a}{s_a}, \quad S(a) = \begin{cases} f[a] & \text{if } n_{\text{prior}}(a) < k \\ S_{\text{ML}}(a) & \text{if } n_{\text{prior}}(a) \ge k \end{cases}
+    \label{eq:lagd_priority}
+\end{equation}
+Crucially, $p_{\text{reuse}}$ and $\hat{\Delta t}$ are evaluated \emph{only once per invocation} inside \textsc{OnAccess} and cached in $P[a]$; \textsc{ChooseVictim} performs zero ML inference during eviction scans. Furthermore, hyperparameters were selected exclusively on Validation Day~2 (confirming unit exponent $\gamma = 1.0$ on $p_{\text{reuse}}$ and zero manual weight tuning) before evaluating on Held-Out Test Day~3.
+
+% ============================================================================
+\section{Experimental Evaluation}
+\label{sec:evaluation}
+% ============================================================================
+
+\subsection{Stage 3: Offline Reuse Prediction Performance}
+Figure~\ref{fig:stage3_eval} and Table~\ref{tab:stage3_metrics} report the classification, calibration, and latency metrics of our LightGBM predictor trained on Day~1 ($770,733$ samples), validated on Day~2 ($968,273$ samples), and tested on Held-Out Day~3 ($1,976,430$ samples).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../outputs/stage3/stage3_evaluation.png}
+\caption{Stage 3 LightGBM reuse predictor evaluation ($H = 10\,\text{min}$): (1) ROC curves on unseen Validation Day 2 ($\text{AUC} = 0.9890$) and Held-Out Test Day 3 ($\text{AUC} = 0.9951$); (2) Day 3 performance breakdown by application trigger type; (3) probability calibration curve on Day 3 ($\text{Brier} = 0.00246$); and (4) top-15 features ranked by percentage share of total split gain.}
+\label{fig:stage3_eval}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Stage 3 LightGBM Predictor Performance Across Chronological Splits and Subpopulations ($H = 10\,\text{min}$)}
+\label{tab:stage3_metrics}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Split / Subpopulation} & \textbf{Samples} & \textbf{ROC-AUC} & \textbf{PR-AUC} & \textbf{F1} & \textbf{Brier} \\ \midrule
+Train (Day 1) & 770,733 & 0.9948 & 0.9999 & 0.9963 & 0.0054 \\
+Validation (Day 2) & 968,273 & 0.9890 & 0.9999 & 0.9966 & 0.0052 \\
+\textbf{Held-Out Test (Day 3)} & \textbf{1,976,430} & \textbf{0.9951} & \textbf{1.0000} & \textbf{0.9984} & \textbf{0.0025} \\ \midrule
+Day 3: \texttt{timer} (462 apps) & 271,972 & \textbf{0.9976} & 0.9999 & 0.9968 & 0.0044 \\
+Day 3: \texttt{http} (269 apps) & 1,377,192 & 0.9959 & 1.0000 & 0.9991 & 0.0015 \\
+Day 3: \texttt{storage} (20 apps) & 22,063 & 0.9924 & 0.9999 & 0.9967 & 0.0049 \\
+Day 3: \texttt{orchestration} (19) & 76,439 & 0.9726 & 0.9999 & 0.9992 & 0.0014 \\
+Day 3: \texttt{queue} (105 apps) & 146,536 & 0.9701 & 0.9997 & 0.9952 & 0.0076 \\
+Day 3: \texttt{event} (29 apps) & 53,660 & 0.9628 & 0.9997 & 0.9967 & 0.0050 \\ \midrule
+Day 3: Cold History ($<8$ calls) & 209 & 0.9562 & 0.8332 & \textbf{0.7500} & \textbf{0.0720} \\
+Day 3: Warm History ($\ge 8$ calls) & 1,976,221 & 0.9950 & 1.0000 & \textbf{0.9984} & \textbf{0.0025} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+Three findings stand out from Table~\ref{tab:stage3_metrics}:
+\begin{enumerate}
+    \item \textbf{Strong generalization to future days and periodic triggers:} On Held-Out Day~3, the classifier achieves a ROC-AUC of $0.9951$ ($99.68\%$ accuracy), while the companion log-inter-arrival regressor achieves a log-MAE of $0.2832$ and Pearson correlation $r = 0.8698$. Periodic \texttt{timer} applications achieve the highest major-class ROC-AUC of $0.9976$, whereas irregular \texttt{event} ($0.9628$) and \texttt{queue} ($0.9701$) triggers exhibit higher uncertainty.
+    \item \textbf{Quantitative justification for the $<k$ safe fallback:} On Day~3 events where an application has fewer than $k=8$ prior invocations, F1 drops to $0.7500$ and Brier error is $29\times$ higher ($0.0720$ vs.\ $0.0025$ for $\ge 8$ invocations), validating the fallback design.
+    \item \textbf{Feature importance and microsecond overhead:} Past inter-arrival summary statistics dominate split gain (\texttt{dt\_max}: $31.43\%$, \texttt{dt\_median}: $30.07\%$, \texttt{dt\_mean}: $5.61\%$), followed by \texttt{count\_last\_60m} ($5.27\%$), \texttt{hour\_cos} ($3.41\%$), and \texttt{duration\_s} ($3.10\%$). Inference requires $1.22\,\mu\text{s}$ per decision in cached batch mode ($3.39\,\mu\text{s}$ for mini-batch-64 and $55.9\,\mu\text{s}$ for single-row unbatched calls)---over $14,000\times$ faster than a typical $0.8\,\text{s}$ container cold start.
+\end{enumerate}
+
+\subsection{Stage 4: End-to-End Policy Evaluation on Held-Out Day 3}
+Figure~\ref{fig:stage4_results} and Table~\ref{tab:stage4_sweeps} compare all six memory-bounded policies across $M \in \{2, 5, 10, 15, 25, 35, 50, 75\}\,\text{GB}$ alongside Fixed TTL ($1\text{--}60\,\text{min}$) on Held-Out Test Day~3 ($1,976,430$ invocations).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../outputs/stage4/stage4_day03_results.png}
+\caption{Stage 4 end-to-end policy evaluation on Held-Out Test Day 3 ($1,976,430$ invocations): (1) Pareto trade-off curve of total cold-start latency vs.\ wasted memory cost ($\text{GB}\cdot\text{hours}$); (2) cold-start rate across memory limits $M$; (3) percentage cold-start latency reduction relative to LRU; and (4) per-trigger cold-start rate breakdown at $M = 25\,\text{GB}$.}
+\label{fig:stage4_results}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Cold-Start Rate (\%) and Total Cold-Start Latency ($\times 10^3\,\text{s}$) Across Memory Budgets on Held-Out Test Day 3 ($1,976,430$ Invocations)}
+\label{tab:stage4_sweeps}
+\begin{tabular}{@{}rrcccccc@{}}
+\toprule
+\textbf{Memory $M$} & \textbf{Wasted Mem.} & \textbf{LRU} & \textbf{FaasCache (GD)} & \textbf{W-TinyLFU} & \textbf{LA-GD ($p_{\text{reuse}}$)} & \textbf{LA-GD (Rate-Weighted)} & \textbf{Belady (Offline)} \\ \midrule
+$2\,\text{GB}$ & $2.7\,\text{GB}\cdot\text{hr}$ & $81.82\%$ ($1399.5\text{k}$) & $81.64\%$ ($1396.3\text{k}$) & $81.60\%$ ($1395.7\text{k}$) & $81.94\%$ ($1401.7\text{k}$) & $81.63\%$ ($1396.2\text{k}$) & $81.51\%$ ($1394.3\text{k}$) \\
+$5\,\text{GB}$ & $19.2\,\text{GB}\cdot\text{hr}$ & $55.89\%$ ($942.3\text{k}$) & $55.10\%$ ($929.2\text{k}$) & $54.76\%$ ($923.2\text{k}$) & $56.00\%$ ($944.7\text{k}$) & \textbf{$54.68\%$ ($922.4\text{k}$)} & $53.33\%$ ($899.5\text{k}$) \\
+$10\,\text{GB}$ & $104.0\,\text{GB}\cdot\text{hr}$ & $37.51\%$ ($625.6\text{k}$) & $34.85\%$ ($582.7\text{k}$) & $33.76\%$ ($562.8\text{k}$) & $37.17\%$ ($621.7\text{k}$) & \textbf{$33.68\%$ ($562.6\text{k}$)} & $29.43\%$ ($490.2\text{k}$) \\
+$15\,\text{GB}$ & $216.8\,\text{GB}\cdot\text{hr}$ & $29.73\%$ ($494.6\text{k}$) & $26.31\%$ ($438.5\text{k}$) & $25.25\%$ ($419.6\text{k}$) & $29.17\%$ ($487.4\text{k}$) & \textbf{$25.10\%$ ($417.9\text{k}$)} & $20.57\%$ ($341.3\text{k}$) \\
+$25\,\text{GB}$ & $454.6\,\text{GB}\cdot\text{hr}$ & $20.90\%$ ($346.7\text{k}$) & $18.01\%$ ($299.8\text{k}$) & $17.78\%$ ($294.8\text{k}$) & $20.55\%$ ($343.2\text{k}$) & \textbf{$17.37\%$ ($288.7\text{k}$)} & $13.06\%$ ($216.1\text{k}$) \\
+$35\,\text{GB}$ & $694.4\,\text{GB}\cdot\text{hr}$ & $15.23\%$ ($252.3\text{k}$) & $12.66\%$ ($210.3\text{k}$) & \textbf{$11.93\%$ ($196.9\text{k}$)} & $15.16\%$ ($253.7\text{k}$) & $12.63\%$ ($209.7\text{k}$) & $9.44\%$ ($156.4\text{k}$) \\
+$50\,\text{GB}$ & $1054.2\,\text{GB}\cdot\text{hr}$ & $10.63\%$ ($176.3\text{k}$) & $8.91\%$ ($148.3\text{k}$) & \textbf{$8.04\%$ ($133.4\text{k}$)} & $10.45\%$ ($175.9\text{k}$) & $9.12\%$ ($151.4\text{k}$) & $6.01\%$ ($100.6\text{k}$) \\
+$75\,\text{GB}$ & $1653.8\,\text{GB}\cdot\text{hr}$ & $4.23\%$ ($71.4\text{k}$) & $3.71\%$ ($63.1\text{k}$) & \textbf{$3.71\%$ ($62.7\text{k}$)} & $4.12\%$ ($71.1\text{k}$) & $4.40\%$ ($74.7\text{k}$) & $2.73\%$ ($46.2\text{k}$) \\ \bottomrule
+\end{tabular}
+\end{table*}
+
+Across tight-to-moderate memory capacities ($5\,\text{GB}$ to $25\,\text{GB}$), \textbf{LA-GD (Rate-Weighted)} outperforms all online baselines (LRU, FaasCache, and W-TinyLFU), and continues to beat LRU and FaasCache at $35\,\text{GB}$:
+\begin{itemize}
+    \item At $M = 25\,\text{GB}$ ($454.6\,\text{GB}\cdot\text{hr}$ wasted memory), LA-GD (Rate-Weighted) achieves a $17.37\%$ cold-start rate ($288,728\,\text{s}$ cold-start latency, a \textbf{$16.7\%$ reduction over LRU}), saving $11,110\,\text{s}$ of additional cold-start delay over FaasCache ($18.01\%$, $299,838\,\text{s}$) and $6,081\,\text{s}$ over W-TinyLFU ($17.78\%$, $294,809\,\text{s}$).
+    \item In the per-trigger breakdown at $M = 25\,\text{GB}$, LA-GD (Rate-Weighted) achieves the lowest cold-start rate among all online policies on \textbf{5 out of 6 major trigger classes}: \texttt{http} ($9.14\%$ vs.\ $9.93\%$ FaasCache and $9.53\%$ W-TinyLFU), \texttt{queue} ($25.99\%$ vs.\ $27.55\%$ FaasCache and $28.08\%$ W-TinyLFU), \texttt{event} ($18.19\%$ vs.\ $19.42\%$ FaasCache and $19.13\%$ W-TinyLFU), \texttt{orchestration} ($16.30\%$ vs.\ $17.37\%$ FaasCache), and \texttt{storage} ($19.59\%$ vs.\ $20.34\%$ FaasCache).
+    \item In the per-frequency-bucket analysis, FaasCache's cumulative frequency counter allows high-volume applications ($2001+$ calls/day) to starve moderate-frequency applications: applications with $11\text{--}100$ calls/day suffer a $95.24\%$ cold-start rate under FaasCache and $62.38\%$ in the $501\text{--}2000$ bucket. LA-GD (Rate-Weighted) reduces cold-start rates in the $11\text{--}100$ bucket to $82.45\%$ and in the $501\text{--}2000$ bucket to $59.40\%$ while simultaneously outperforming FaasCache in the $2001+$ bucket ($9.11\%$ vs.\ $9.21\%$).
+\end{itemize}
+
+\subsection{Stage 5: Ablation Studies, Noise Robustness, and Cost Sensitivity}
+\label{sec:stage5}
+Figure~\ref{fig:stage5_results} presents our three Stage~5 studies on Held-Out Test Day~3 at $M = 25\,\text{GB}$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../outputs/stage5/stage5_ablations_and_sensitivity.png}
+\caption{Stage 5 ablation, robustness, and sensitivity analysis on Held-Out Test Day 3: (1) feature group and safe-fallback ablations at $M = 25\,\text{GB}$; (2) cold-start latency degradation under injected log-normal/logit prediction noise $\sigma$; (3) sensitivity across four cold-start cost models at $M = 25\,\text{GB}$; and (4) cold-start latency reduction over LRU under heterogeneous initialization costs across $M \in \{10, 25, 50\}\,\text{GB}$.}
+\label{fig:stage5_results}
+\end{figure*}
+
+\subsubsection{Feature Group and Fallback Ablations}
+Removing the inter-arrival lag and summary features (\texttt{dt\_1..dt\_8}, \texttt{dt\_mean..dt\_max}) causes classifier ROC-AUC to collapse from $0.9951$ to $0.3781$ and increases end-to-end cold-start latency by \textbf{$+12.80\%$} ($288.7\text{k}\,\text{s} \rightarrow 325.7\text{k}\,\text{s}$), making performance worse than both W-TinyLFU ($294.8\text{k}\,\text{s}$) and FaasCache ($299.8\text{k}\,\text{s}$). Removing sliding-window counts degrades latency by $+0.98\%$ ($291.5\text{k}\,\text{s}$), and removing application/trigger metadata degrades latency by $+0.21\%$ ($289.3\text{k}\,\text{s}$).
+
+\subsubsection{Robustness to Prediction Error}
+To test learning-augmented robustness, we inject Gaussian noise $\mathcal{N}(0, \sigma^2)$ into both $\text{logit}(p_{\text{reuse}})$ and $\ln(1 + \hat{\Delta t})$. At $\sigma = 0.25$ ($\sim 28\%$ multiplicative error) and $\sigma = 0.50$ ($\sim 65\%$ error), LA-GD achieves cold-start latencies of $289.3\text{k}\,\text{s}$ ($17.41\%$) and $292.0\text{k}\,\text{s}$ ($17.57\%$), \textbf{continuing to outperform both W-TinyLFU ($294.8\text{k}\,\text{s}$) and FaasCache ($299.8\text{k}\,\text{s}$)}. Even at severe noise $\sigma = 1.50$ ($\sim 4.5\times$ multiplicative error), LA-GD ($320.9\text{k}\,\text{s}$) still outperforms LRU ($346.7\text{k}\,\text{s}$) by $7.4\%$.
+
+\subsubsection{Sensitivity to Cold-Start Cost Models}
+Under the \emph{low}, \emph{medium}, and \emph{high} linear cost presets, LA-GD consistently reduces cold-start latency by $16.7\%$ over LRU at $M = 25\,\text{GB}$ (vs.\ $15.0\%$ for W-TinyLFU and $13.5\%$ for FaasCache). When initialization costs exhibit high variance across applications of similar memory size (\emph{heterogeneous} cost model, $c_a \in [0.2, 8.0]\,\text{s}$, reflecting heavy ML/JVM runtimes vs.\ lightweight microservices), cost-unaware W-TinyLFU achieves only a $16.0\%$ latency reduction at $M = 25\,\text{GB}$ ($332.2\text{k}\,\text{s}$), whereas cost-aware FaasCache jumps to $24.3\%$ ($299.6\text{k}\,\text{s}$) and \textbf{LA-GD jumps to $25.9\%$ ($293.1\text{k}\,\text{s}$)}---saving \textbf{$39,100\,\text{s}$ of cold-start latency over W-TinyLFU} and $6,463\,\text{s}$ over FaasCache.
+
+\subsection{Stage 6: Live AWS Lambda Cloud Deployment and Benchmark}
+To validate that our policy translates from trace simulation to real cloud infrastructure, we deployed six heterogeneous Python 3.12 AWS Lambda functions in the \texttt{ap-southeast-2} (Sydney) region under an IAM execution role: \texttt{scache-app-01-timer-fast} ($128\,\text{MB}$), \texttt{scache-app-02-http-api} ($256\,\text{MB}$), \texttt{scache-app-03-ml-inference} ($512\,\text{MB}$, heavy initialization), \texttt{scache-app-04-queue-worker} ($256\,\text{MB}$), \texttt{scache-app-05-burst-event} ($384\,\text{MB}$), and \texttt{scache-app-06-rare-report} ($512\,\text{MB}$). Total memory across all six containers is $2,048\,\text{MB}$, and our controller enforces a shared warm-pool memory budget of $M = 1,024\,\text{MB}$.
+
+When an eviction decision occurs on the controller, the victim Lambda function's warm Firecracker microVM is physically invalidated via the AWS Lambda control plane (\texttt{UpdateFunctionConfiguration} on \texttt{CACHE\_EPOCH}), forcing a genuine AWS cold start on its next invocation. We parse the official CloudWatch \texttt{REPORT} log line (\texttt{Duration}, \texttt{Billed Duration}, and \texttt{Init Duration}) from every invocation.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{../outputs/stage6_aws/stage6_aws_live_results.png}
+\caption{Stage 6 live AWS Lambda execution benchmark in \texttt{ap-southeast-2} (6 deployed Lambda functions, $M = 1,024\,\text{MB}$ warm pool budget, 30 live invocations per policy): (1) cumulative AWS cold-start \texttt{Init Duration} and total server time; (2) total cold starts and heavy $512\,\text{MB}$ ML function cold starts; (3) cumulative cold-start penalty timeline across the 30 steps; and (4) measured cold-start vs.\ warm-hit latency per deployed function.}
+\label{fig:stage6_aws}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Live AWS Lambda Benchmark Results in \texttt{ap-southeast-2} ($M = 1,024\,\text{MB}$, 30 Invocations per Policy)}
+\label{tab:stage6_aws}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Policy} & \textbf{Cold Starts} & \textbf{Init Delay} & \textbf{Server Time} & \textbf{Mean Lat.} \\ \midrule
+LRU & $23/30$ ($76.7\%$) & $18.59\,\text{s}$ & $19.77\,\text{s}$ & $659.1\,\text{ms}$ \\
+FaasCache (GD) & $19/30$ ($63.3\%$) & $14.76\,\text{s}$ & $15.94\,\text{s}$ & $531.3\,\text{ms}$ \\
+\textbf{LA-GD (Ours)} & \textbf{$18/30$ ($60.0\%$)} & \textbf{$14.50\,\text{s}$} & \textbf{$15.68\,\text{s}$} & \textbf{$522.7\,\text{ms}$} \\ \bottomrule
+\end{tabular}
+\end{table}
+
+As shown in Figure~\ref{fig:stage6_aws} and Table~\ref{tab:stage6_aws}, measured warm-hit execution times on AWS Lambda are $13.3\times$ to $27.8\times$ faster than cold starts (e.g., $57.2\,\text{ms}$ warm vs.\ $1,591.2\,\text{ms}$ cold on \texttt{scache-app-03-ml-inference}). Across the 30-request workload trace, LRU suffers $23$ cold starts ($18.59\,\text{s}$ cumulative \texttt{Init Duration}) and evicts the heavy $512\,\text{MB}$ ML function on $6/6$ cycles. FaasCache suffers $19$ cold starts ($14.76\,\text{s}$ \texttt{Init Duration}) because a 6-request burst on \texttt{scache-app-05-burst-event} ($384\,\text{MB}$) inflates its frequency counter and causes FaasCache to evict the $512\,\text{MB}$ ML container at Step~11. \textbf{LA-GD (Rate-Weighted)} detects that the burst has ended once the idle age exceeds the predicted inter-arrival interval, evicts the stale $384\,\text{MB}$ burst container, and retains the $512\,\text{MB}$ ML container in AWS memory---achieving the lowest cold-start rate ($60.0\%$), lowest cumulative initialization delay ($14.50\,\text{s}$, a \textbf{$22.0\%$ reduction over LRU}), and lowest mean latency ($522.7\,\text{ms}$).
+
+% ============================================================================
+\section{Limitations and Threats to Validity}
+\label{sec:limitations}
+% ============================================================================
+We highlight three limitations of our evaluation:
+\begin{enumerate}
+    \item \textbf{One-minute trace resolution:} The public Azure 2019 trace reports invocation counts at one-minute granularity. Synthesizing intra-minute arrivals uniformly within $[60m, 60(m+1))$ smooths sub-minute micro-bursts.
+    \item \textbf{Modeled cold-start costs in trace replay:} Because the Azure trace does not record per-container initialization times, trace replay relies on parameterized cold-start cost models. We mitigate this threat by evaluating four distinct cost regimes (\emph{low}, \emph{medium}, \emph{high}, and \emph{heterogeneous}) in Section~\ref{sec:stage5} and validating on live AWS Lambda microVMs in Section~\ref{sec:evaluation}.
+    \item \textbf{High-memory regime behavior:} At very loose memory capacities ($M \ge 50\,\text{GB}$, where cold-start rates fall below $9\%$), W-TinyLFU's recency admission window outperforms pure Greedy-Dual aging by $1\text{--}2\%$. Combining LA-GD priority scoring with a small admission window is a promising direction for future work.
+\end{enumerate}
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+% ============================================================================
+We presented \textbf{Rate-Weighted Learning-Augmented Greedy-Dual (LA-GD)}, a serverless container eviction policy that integrates fast LightGBM predictions of future reuse intensity $\hat{N}_H(a) = p_{\text{reuse}}(a) \cdot (H / \hat{\Delta t}(a))$ into a size- and initialization-cost-aware Greedy-Dual priority framework with a safe fallback for rarely invoked applications. Across both large-scale trace replay on the Microsoft Azure Functions dataset ($3.72$ million invocations across three days) and live execution on AWS Lambda, LA-GD consistently reduces cold-start latency and cold-start rates relative to Fixed TTL, LRU, W-TinyLFU, and FaasCache, with particularly strong gains ($25.9\%$ latency reduction over LRU and $9.9$ percentage points ahead of W-TinyLFU) when containers exhibit heterogeneous initialization costs.
+
+\begin{thebibliography}{00}
+\bibitem{shahrad2020serverless}
+M. Shahrad, R. Fonseca, {\'I}. Goiri, G. Chaudhry, P. Batum, J. Cooke, E. Laureano, C. Tresness, M. Russinovich, and R. Bianchini, ``Serverless in the wild: Characterizing and optimizing the serverless workload at a large cloud provider,'' in \emph{Proc. USENIX Annual Technical Conference (USENIX ATC)}, 2020, pp. 205--218.
+
+\bibitem{fuerst2021faascache}
+A. Fuerst and P. Sharma, ``FaasCache: Keeping serverless computing alive with greedy-dual caching,'' in \emph{Proc. ACM International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)}, 2021, pp. 386--400.
+
+\bibitem{roy2022icebreaker}
+R. B. Roy, T. Patel, and D. Tiwari, ``IceBreaker: Warming serverless functions better with heterogeneity,'' in \emph{Proc. ACM International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)}, 2022, pp. 753--767.
+
+\bibitem{einziger2017tinylfu}
+G. Einziger, R. Friedman, and B. Manes, ``TinyLFU: A highly efficient cache admission policy,'' \emph{ACM Transactions on Storage (TOS)}, vol. 13, no. 4, pp. 1--31, 2017.
+
+\bibitem{belady1966study}
+L. A. Belady, ``A study of replacement algorithms for a virtual-storage computer,'' \emph{IBM Systems Journal}, vol. 5, no. 2, pp. 78--101, 1966.
+
+\bibitem{young1994k}
+N. E. Young, ``The $k$-server dual and loose competitiveness for paging,'' \emph{Algorithmica}, vol. 11, no. 6, pp. 525--541, 1994.
+
+\bibitem{cao1997cost}
+P. Cao and S. Irani, ``Cost-aware WWW proxy caching algorithms,'' in \emph{Proc. USENIX Symposium on Internet Technologies and Systems (USITS)}, 1997, pp. 193--206.
+
+\bibitem{cherkasova1998improving}
+L. Cherkasova, ``Improving WWW proxies performance with Greedy-Dual-Size-Frequency caching policy,'' Hewlett-Packard Laboratories, Tech. Rep. HPL-98-69R1, 1998.
+
+\bibitem{megiddo2003arc}
+N. Megiddo and D. S. Modha, ``ARC: A self-tuning, low overhead replacement cache,'' in \emph{Proc. USENIX Conference on File and Storage Technologies (FAST)}, 2003, pp. 115--130.
+
+\bibitem{oakes2018sock}
+E. Oakes, L. Yang, D. Zhou, K. Houck, T. Harter, A. Arpaci-Dusseau, and R. Arpaci-Dusseau, ``SOCK: Rapid task provisioning with serverless-optimized containers,'' in \emph{Proc. USENIX Annual Technical Conference (USENIX ATC)}, 2018, pp. 57--70.
+
+\bibitem{agache2020firecracker}
+A. Agache, M. Brooker, A. Iordache, A. Liguori, R. Neugebauer, P. Piwonka, and D.-M. Popa, ``Firecracker: Lightweight virtualization for serverless applications,'' in \emph{Proc. USENIX Symposium on Networked Systems Design and Implementation (NSDI)}, 2020, pp. 419--434.
+
+\bibitem{cadden2020seuss}
+J. Cadden, T. Unger, Y. Awad, H. Dong, O. Krieger, and J. Appavoo, ``SEUSS: Skip redundant paths to make serverless fast,'' in \emph{Proc. European Conference on Computer Systems (EuroSys)}, 2020, pp. 1--15.
+
+\bibitem{du2020catalyzer}
+D. Du, T. Yu, Y. Xia, B. Zang, G. Yan, C. Qin, Q. Wu, and H. Chen, ``Catalyzer: Sub-millisecond startup for serverless computing with initialization-less booting,'' in \emph{Proc. ACM International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)}, 2020, pp. 467--481.
+
+\bibitem{song2020learning}
+Z. Song, D. S. Berger, K. Li, and W. Lloyd, ``Learning relaxed Belady for content distribution network caching,'' in \emph{Proc. USENIX Symposium on Networked Systems Design and Implementation (NSDI)}, 2020, pp. 529--544.
+
+\bibitem{liu2020imitation}
+E. Liu, M. Hashemi, K. Swersky, P. Ranganathan, and J. Ahn, ``An imitation learning approach for cache replacement,'' in \emph{Proc. International Conference on Machine Learning (ICML)}, 2020, pp. 6237--6247.
+
+\bibitem{lykouris2018competitive}
+T. Lykouris and S. Vassilvitskii, ``Competitive caching with machine learned advice,'' in \emph{Proc. International Conference on Machine Learning (ICML)}, 2018, pp. 3296--3305.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,7 @@
+variant,removed_group,num_features,k_fallback,test_roc_auc,test_log_dt_mae,cold_starts,cold_start_rate,total_cold_start_latency_s,delta_cold_starts_vs_full,delta_latency_s_vs_full,delta_latency_pct_vs_full
+Full LA-GD (All Features + Fallback),none,25,8,0.99511,0.2832,343280,0.173687,288727.72,0,0.0,0.0
+- Inter-Arrival Lags & Stats,inter_arrival_lags_and_stats,11,8,0.37812,0.3018,385229,0.194912,325696.6,41949,36968.88,12.804
+- Sliding-Window Counts,sliding_window_counts,21,8,0.99278,0.2956,346626,0.17538,291548.68,3346,2820.96,0.977
+- Time-of-Day Encodings,time_of_day,22,8,0.983,0.281,342455,0.173269,287971.96,-825,-755.76,-0.262
+- App & Trigger Metadata,app_and_trigger_metadata,21,8,0.99363,0.281,343881,0.173991,289328.98,601,601.26,0.208
+- Safe Fallback (k=0),safe_fallback,25,0,0.99511,0.2832,343277,0.173685,288724.55,-3,-3.17,-0.001

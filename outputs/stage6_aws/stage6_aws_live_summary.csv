@@ -1,0 +1,4 @@
+policy_name,memory_budget_mb,total_invocations,cold_starts,warm_hits,evictions,cold_start_rate_pct,total_aws_init_duration_ms,total_aws_server_latency_ms,mean_aws_server_latency_ms,p95_aws_server_latency_ms,p99_aws_server_latency_ms,mean_cold_start_init_ms,mean_cold_start_total_ms,mean_warm_hit_total_ms,ml_heavy_app03_cold_starts
+LRU,1024,30,23,7,20,76.67,18589.94,19772.12,659.07,1595.27,1597.91,808.26,848.59,36.36,6
+Greedy-Dual (FaasCache),1024,30,19,11,16,63.33,14759.11,15939.93,531.33,1588.49,1592.76,776.8,816.67,38.48,4
+LA-GD (Rate-Weighted),1024,30,18,12,15,60.0,14502.25,15681.27,522.71,1591.78,1593.72,805.68,846.19,37.49,4

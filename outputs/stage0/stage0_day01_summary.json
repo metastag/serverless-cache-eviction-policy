@@ -1,0 +1,124 @@
+{
+  "day": 1,
+  "num_apps": 17577,
+  "num_functions": 46412,
+  "minutes_in_day": 1440,
+  "total_invocations": 909783379,
+  "apps_with_zero_invocations": 0,
+  "apps_with_single_invocation": 1687,
+  "apps_with_le_10_invocations": 3995,
+  "traffic_concentration": {
+    "top_1pct_apps_share": 0.8666,
+    "top_5pct_apps_share": 0.9718,
+    "top_10pct_apps_share": 0.9883
+  },
+  "imputation_rates": {
+    "mem_mb_imputed_apps": 422,
+    "mem_mb_imputed_pct": 2.4,
+    "duration_imputed_apps": 45,
+    "duration_imputed_pct": 0.26
+  },
+  "distributions": {
+    "invocations_per_app": {
+      "min": 1.0,
+      "p25": 15.0,
+      "median": 288.0,
+      "p75": 1415.0,
+      "p90": 8540.199999999997,
+      "p99": 493983.76000003587,
+      "max": 127471685.0,
+      "mean": 51759.878193093245
+    },
+    "active_minutes_per_app": {
+      "min": 1.0,
+      "p25": 7.0,
+      "median": 121.0,
+      "p75": 480.0,
+      "p90": 1435.0,
+      "p99": 1440.0,
+      "max": 1440.0,
+      "mean": 366.5320589406611
+    },
+    "mem_mb": {
+      "min": 52.0,
+      "p25": 120.0,
+      "median": 142.0,
+      "p75": 187.0,
+      "p90": 209.0,
+      "p99": 392.0,
+      "max": 1227.0,
+      "mean": 159.68876941457586
+    },
+    "duration_s": {
+      "min": 0.001,
+      "p25": 0.1562859062980031,
+      "median": 0.7615,
+      "p75": 3.9018571428571427,
+      "p90": 17.482599999999984,
+      "p99": 212.14870285714406,
+      "max": 600.0,
+      "mean": 10.099683780871137
+    },
+    "cold_cost_medium_s": {
+      "min": 0.604,
+      "p25": 0.74,
+      "median": 0.784,
+      "p75": 0.874,
+      "p90": 0.9179999999999999,
+      "p99": 1.284,
+      "max": 2.954,
+      "mean": 0.8193775388291517
+    }
+  },
+  "trigger_breakdown": {
+    "timer": {
+      "app_count": 7726,
+      "app_share_pct": 43.96,
+      "total_invocations": 15787916,
+      "invocation_share_pct": 1.74,
+      "median_active_minutes": 287.0
+    },
+    "http": {
+      "app_count": 5537,
+      "app_share_pct": 31.5,
+      "total_invocations": 196138956,
+      "invocation_share_pct": 21.56,
+      "median_active_minutes": 37.0
+    },
+    "queue": {
+      "app_count": 2370,
+      "app_share_pct": 13.48,
+      "total_invocations": 380618243,
+      "invocation_share_pct": 41.84,
+      "median_active_minutes": 96.0
+    },
+    "event": {
+      "app_count": 802,
+      "app_share_pct": 4.56,
+      "total_invocations": 300517634,
+      "invocation_share_pct": 33.03,
+      "median_active_minutes": 456.0
+    },
+    "others": {
+      "app_count": 422,
+      "app_share_pct": 2.4,
+      "total_invocations": 779357,
+      "invocation_share_pct": 0.09,
+      "median_active_minutes": 480.0
+    },
+    "orchestration": {
+      "app_count": 376,
+      "app_share_pct": 2.14,
+      "total_invocations": 11492106,
+      "invocation_share_pct": 1.26,
+      "median_active_minutes": 30.5
+    },
+    "storage": {
+      "app_count": 344,
+      "app_share_pct": 1.96,
+      "total_invocations": 4449167,
+      "invocation_share_pct": 0.49,
+      "median_active_minutes": 24.5
+    }
+  }
+}

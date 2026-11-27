@@ -1,0 +1,8 @@
+noise_level,sigma,is_random,cold_starts,cold_start_rate,total_cold_start_latency_s,wasted_memory_gb_hr
+sigma=0.00,0.0,False,343280,0.173687,288727.72,454.56
+sigma=0.25,0.25,False,344007,0.174055,289311.63,454.57
+sigma=0.50,0.5,False,347185,0.175663,292007.77,454.56
+sigma=1.00,1.0,False,359763,0.182027,302750.76,454.57
+sigma=1.50,1.5,False,381118,0.192832,320907.99,454.57
+sigma=2.50,2.5,False,425663,0.21537,358905.36,454.56
+random,4.0,True,589459,0.298244,498310.03,454.58

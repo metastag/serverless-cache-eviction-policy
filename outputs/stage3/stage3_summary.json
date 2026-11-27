@@ -1,0 +1,269 @@
+{
+  "config": {
+    "horizon_minutes": 10.0,
+    "horizon_s": 600.0,
+    "k_lags": 8,
+    "num_features": 25,
+    "feature_names": [
+      "dt_1",
+      "dt_2",
+      "dt_3",
+      "dt_4",
+      "dt_5",
+      "dt_6",
+      "dt_7",
+      "dt_8",
+      "dt_mean",
+      "dt_std",
+      "dt_median",
+      "dt_min",
+      "dt_max",
+      "num_past_intervals",
+      "count_last_1m",
+      "count_last_10m",
+      "count_last_60m",
+      "count_last_24h",
+      "hour_sin",
+      "hour_cos",
+      "day_of_week",
+      "trigger_code",
+      "mem_mb",
+      "duration_s",
+      "cold_cost_s"
+    ],
+    "n_estimators": 200,
+    "learning_rate": 0.05,
+    "num_leaves": 31,
+    "num_apps": 1000,
+    "feature_extraction_time_s": 10.326,
+    "training_time_s": 13.528
+  },
+  "splits": {
+    "train_day1": {
+      "num_samples": 770733,
+      "positive_rate": 0.98563,
+      "mean_predicted_prob": 0.98562,
+      "roc_auc": 0.99475,
+      "pr_auc": 0.99992,
+      "f1": 0.99627,
+      "precision": 0.99384,
+      "recall": 0.99872,
+      "accuracy": 0.99264,
+      "brier_score": 0.00543,
+      "log_loss": 0.0194
+    },
+    "validation_day2": {
+      "num_samples": 968273,
+      "positive_rate": 0.98845,
+      "mean_predicted_prob": 0.98814,
+      "roc_auc": 0.98897,
+      "pr_auc": 0.99985,
+      "f1": 0.99663,
+      "precision": 0.99503,
+      "recall": 0.99824,
+      "accuracy": 0.99333,
+      "brier_score": 0.00517,
+      "log_loss": 0.01958
+    },
+    "test_day3": {
+      "num_samples": 1976430,
+      "positive_rate": 0.99443,
+      "mean_predicted_prob": 0.99438,
+      "roc_auc": 0.99511,
+      "pr_auc": 0.99997,
+      "f1": 0.99838,
+      "precision": 0.99761,
+      "recall": 0.99914,
+      "accuracy": 0.99677,
+      "brier_score": 0.00246,
+      "log_loss": 0.00926
+    }
+  },
+  "test_day3_by_trigger": {
+    "event": {
+      "num_samples": 53660,
+      "positive_rate": 0.99309,
+      "mean_predicted_prob": 0.99279,
+      "roc_auc": 0.96279,
+      "pr_auc": 0.99967,
+      "f1": 0.99671,
+      "precision": 0.99514,
+      "recall": 0.99829,
+      "accuracy": 0.99346,
+      "brier_score": 0.00501,
+      "log_loss": 0.02062,
+      "num_apps_in_test": 29
+    },
+    "http": {
+      "num_samples": 1377192,
+      "positive_rate": 0.99756,
+      "mean_predicted_prob": 0.99759,
+      "roc_auc": 0.99586,
+      "pr_auc": 0.99999,
+      "f1": 0.99905,
+      "precision": 0.99852,
+      "recall": 0.99958,
+      "accuracy": 0.9981,
+      "brier_score": 0.00148,
+      "log_loss": 0.00564,
+      "num_apps_in_test": 269
+    },
+    "orchestration": {
+      "num_samples": 76439,
+      "positive_rate": 0.99808,
+      "mean_predicted_prob": 0.99828,
+      "roc_auc": 0.97258,
+      "pr_auc": 0.99993,
+      "f1": 0.99919,
+      "precision": 0.99847,
+      "recall": 0.99992,
+      "accuracy": 0.99839,
+      "brier_score": 0.0014,
+      "log_loss": 0.00706,
+      "num_apps_in_test": 19
+    },
+    "others": {
+      "num_samples": 28568,
+      "positive_rate": 0.99643,
+      "mean_predicted_prob": 0.99535,
+      "roc_auc": 0.99934,
+      "pr_auc": 1.0,
+      "f1": 0.99905,
+      "precision": 0.99965,
+      "recall": 0.99845,
+      "accuracy": 0.99811,
+      "brier_score": 0.0012,
+      "log_loss": 0.00402,
+      "num_apps_in_test": 25
+    },
+    "queue": {
+      "num_samples": 146536,
+      "positive_rate": 0.98993,
+      "mean_predicted_prob": 0.99038,
+      "roc_auc": 0.97013,
+      "pr_auc": 0.99965,
+      "f1": 0.99522,
+      "precision": 0.9924,
+      "recall": 0.99806,
+      "accuracy": 0.99051,
+      "brier_score": 0.00757,
+      "log_loss": 0.0293,
+      "num_apps_in_test": 105
+    },
+    "storage": {
+      "num_samples": 22063,
+      "positive_rate": 0.99107,
+      "mean_predicted_prob": 0.992,
+      "roc_auc": 0.9924,
+      "pr_auc": 0.99993,
+      "f1": 0.99669,
+      "precision": 0.99557,
+      "recall": 0.9978,
+      "accuracy": 0.99343,
+      "brier_score": 0.00493,
+      "log_loss": 0.01718,
+      "num_apps_in_test": 20
+    },
+    "timer": {
+      "num_samples": 271972,
+      "positive_rate": 0.98027,
+      "mean_predicted_prob": 0.9796,
+      "roc_auc": 0.99756,
+      "pr_auc": 0.99994,
+      "f1": 0.9968,
+      "precision": 0.99599,
+      "recall": 0.99761,
+      "accuracy": 0.99373,
+      "brier_score": 0.00444,
+      "log_loss": 0.01502,
+      "num_apps_in_test": 462
+    }
+  },
+  "test_day3_by_history_depth": {
+    "cold_history_lt_8": {
+      "num_samples": 209,
+      "positive_rate": 0.17703,
+      "mean_predicted_prob": 0.23497,
+      "roc_auc": 0.95616,
+      "pr_auc": 0.8332,
+      "f1": 0.75,
+      "precision": 0.64706,
+      "recall": 0.89189,
+      "accuracy": 0.89474,
+      "brier_score": 0.07199,
+      "log_loss": 0.23803
+    },
+    "warm_history_ge_8": {
+      "num_samples": 1976221,
+      "positive_rate": 0.99451,
+      "mean_predicted_prob": 0.99446,
+      "roc_auc": 0.99504,
+      "pr_auc": 0.99997,
+      "f1": 0.99838,
+      "precision": 0.99762,
+      "recall": 0.99914,
+      "accuracy": 0.99678,
+      "brier_score": 0.00245,
+      "log_loss": 0.00923
+    }
+  },
+  "inference_latency": {
+    "batch_total_events": 1976430,
+    "batch_total_time_s": 2.416,
+    "amortized_batch_us_per_decision": 1.222,
+    "minibatch_64_us_per_decision": 3.388,
+    "single_online_call_us_per_decision": 55.935
+  },
+  "top_10_features_by_gain_pct": [
+    {
+      "feature": "dt_max",
+      "gain_pct": 31.43,
+      "splits": 253
+    },
+    {
+      "feature": "dt_median",
+      "gain_pct": 30.07,
+      "splits": 271
+    },
+    {
+      "feature": "dt_mean",
+      "gain_pct": 5.61,
+      "splits": 323
+    },
+    {
+      "feature": "count_last_60m",
+      "gain_pct": 5.27,
+      "splits": 502
+    },
+    {
+      "feature": "hour_cos",
+      "gain_pct": 3.41,
+      "splits": 449
+    },
+    {
+      "feature": "duration_s",
+      "gain_pct": 3.1,
+      "splits": 452
+    },
+    {
+      "feature": "dt_min",
+      "gain_pct": 3.06,
+      "splits": 191
+    },
+    {
+      "feature": "dt_6",
+      "gain_pct": 2.75,
+      "splits": 199
+    },
+    {
+      "feature": "count_last_10m",
+      "gain_pct": 1.92,
+      "splits": 287
+    },
+    {
+      "feature": "dt_2",
+      "gain_pct": 1.84,
+      "splits": 294
+    }
+  ]
+}

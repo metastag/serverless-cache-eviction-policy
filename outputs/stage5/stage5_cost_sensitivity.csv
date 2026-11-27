@@ -1,0 +1,61 @@
+cost_model,memory_capacity_gb,policy_name,cold_start_rate,total_cold_start_latency_s,latency_reduction_vs_lru_pct
+low,10.0,LRU,0.375081,312804.33,0.0
+low,10.0,W-TinyLFU,0.33759,281423.77,10.032
+low,10.0,Greedy-Dual (FaasCache),0.348479,291352.67,6.858
+low,10.0,LA-GD (Rate-Weighted),0.336782,281300.02,10.072
+low,10.0,Belady (Offline),0.294324,245076.77,21.652
+low,25.0,LRU,0.208964,173363.83,0.0
+low,25.0,W-TinyLFU,0.177753,147404.37,14.974
+low,25.0,Greedy-Dual (FaasCache),0.180143,149918.75,13.524
+low,25.0,LA-GD (Rate-Weighted),0.173687,144363.86,16.728
+low,25.0,Belady (Offline),0.130565,108041.73,37.679
+low,50.0,LRU,0.106308,88149.31,0.0
+low,50.0,W-TinyLFU,0.080374,66702.04,24.331
+low,50.0,Greedy-Dual (FaasCache),0.089129,74153.94,15.877
+low,50.0,LA-GD (Rate-Weighted),0.091245,75681.42,14.144
+low,50.0,Belady (Offline),0.060136,50302.95,42.934
+medium,10.0,LRU,0.375081,625608.66,0.0
+medium,10.0,W-TinyLFU,0.33759,562847.53,10.032
+medium,10.0,Greedy-Dual (FaasCache),0.348479,582705.34,6.858
+medium,10.0,LA-GD (Rate-Weighted),0.336782,562600.04,10.072
+medium,10.0,Belady (Offline),0.294324,490153.53,21.652
+medium,25.0,LRU,0.208964,346727.67,0.0
+medium,25.0,W-TinyLFU,0.177753,294808.75,14.974
+medium,25.0,Greedy-Dual (FaasCache),0.180143,299837.5,13.524
+medium,25.0,LA-GD (Rate-Weighted),0.173687,288727.72,16.728
+medium,25.0,Belady (Offline),0.130565,216083.47,37.679
+medium,50.0,LRU,0.106308,176298.63,0.0
+medium,50.0,W-TinyLFU,0.080374,133404.09,24.331
+medium,50.0,Greedy-Dual (FaasCache),0.089129,148307.87,15.877
+medium,50.0,LA-GD (Rate-Weighted),0.091245,151362.84,14.144
+medium,50.0,Belady (Offline),0.060136,100605.9,42.934
+high,10.0,LRU,0.375081,1251217.31,0.0
+high,10.0,W-TinyLFU,0.33759,1125695.06,10.032
+high,10.0,Greedy-Dual (FaasCache),0.348479,1165410.68,6.858
+high,10.0,LA-GD (Rate-Weighted),0.336782,1125200.08,10.072
+high,10.0,Belady (Offline),0.294324,980307.06,21.652
+high,25.0,LRU,0.208964,693455.34,0.0
+high,25.0,W-TinyLFU,0.177753,589617.5,14.974
+high,25.0,Greedy-Dual (FaasCache),0.180143,599674.99,13.524
+high,25.0,LA-GD (Rate-Weighted),0.173687,577455.44,16.728
+high,25.0,Belady (Offline),0.130565,432166.94,37.679
+high,50.0,LRU,0.106308,352597.25,0.0
+high,50.0,W-TinyLFU,0.080374,266808.17,24.331
+high,50.0,Greedy-Dual (FaasCache),0.089129,296615.75,15.877
+high,50.0,LA-GD (Rate-Weighted),0.091245,302725.68,14.144
+high,50.0,Belady (Offline),0.060136,201211.8,42.934
+heterogeneous,10.0,LRU,0.375081,733908.42,0.0
+heterogeneous,10.0,W-TinyLFU,0.33759,660184.61,10.045
+heterogeneous,10.0,Greedy-Dual (FaasCache),0.355832,634886.36,13.492
+heterogeneous,10.0,LA-GD (Rate-Weighted),0.344323,615279.45,16.164
+heterogeneous,10.0,Belady (Offline),0.294324,569178.75,22.446
+heterogeneous,25.0,LRU,0.208964,395675.1,0.0
+heterogeneous,25.0,W-TinyLFU,0.177753,332220.92,16.037
+heterogeneous,25.0,Greedy-Dual (FaasCache),0.185779,299583.69,24.285
+heterogeneous,25.0,LA-GD (Rate-Weighted),0.180799,293121.48,25.919
+heterogeneous,25.0,Belady (Offline),0.130565,240543.18,39.207
+heterogeneous,50.0,LRU,0.106308,195730.99,0.0
+heterogeneous,50.0,W-TinyLFU,0.080374,147073.17,24.86
+heterogeneous,50.0,Greedy-Dual (FaasCache),0.091164,145130.31,25.852
+heterogeneous,50.0,LA-GD (Rate-Weighted),0.094458,149771.51,23.481
+heterogeneous,50.0,Belady (Offline),0.060136,113216.49,42.157

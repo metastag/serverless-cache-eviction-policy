@@ -1,0 +1,656 @@
+{
+  "experiment_info": {
+    "test_day": 3,
+    "num_apps": 1000,
+    "total_invocations": 1976430,
+    "reference_memory_gb": 25.0,
+    "total_runtime_s": 907.51
+  },
+  "baselines_at_25gb_cold_latency_s": {
+    "LRU": 346727.668,
+    "W-TinyLFU": 294808.748,
+    "Greedy-Dual (FaasCache)": 299837.496,
+    "Belady (Offline)": 216083.47
+  },
+  "ablation_study_25gb": [
+    {
+      "variant": "Full LA-GD (All Features + Fallback)",
+      "removed_group": "none",
+      "num_features": 25,
+      "k_fallback": 8,
+      "test_roc_auc": 0.99511,
+      "test_log_dt_mae": 0.2832,
+      "cold_starts": 343280,
+      "cold_start_rate": 0.173687,
+      "total_cold_start_latency_s": 288727.72,
+      "delta_cold_starts_vs_full": 0,
+      "delta_latency_s_vs_full": 0.0,
+      "delta_latency_pct_vs_full": 0.0
+    },
+    {
+      "variant": "- Inter-Arrival Lags & Stats",
+      "removed_group": "inter_arrival_lags_and_stats",
+      "num_features": 11,
+      "k_fallback": 8,
+      "test_roc_auc": 0.37812,
+      "test_log_dt_mae": 0.3018,
+      "cold_starts": 385229,
+      "cold_start_rate": 0.194912,
+      "total_cold_start_latency_s": 325696.6,
+      "delta_cold_starts_vs_full": 41949,
+      "delta_latency_s_vs_full": 36968.88,
+      "delta_latency_pct_vs_full": 12.804
+    },
+    {
+      "variant": "- Sliding-Window Counts",
+      "removed_group": "sliding_window_counts",
+      "num_features": 21,
+      "k_fallback": 8,
+      "test_roc_auc": 0.99278,
+      "test_log_dt_mae": 0.2956,
+      "cold_starts": 346626,
+      "cold_start_rate": 0.17538,
+      "total_cold_start_latency_s": 291548.68,
+      "delta_cold_starts_vs_full": 3346,
+      "delta_latency_s_vs_full": 2820.96,
+      "delta_latency_pct_vs_full": 0.977
+    },
+    {
+      "variant": "- Time-of-Day Encodings",
+      "removed_group": "time_of_day",
+      "num_features": 22,
+      "k_fallback": 8,
+      "test_roc_auc": 0.983,
+      "test_log_dt_mae": 0.281,
+      "cold_starts": 342455,
+      "cold_start_rate": 0.173269,
+      "total_cold_start_latency_s": 287971.96,
+      "delta_cold_starts_vs_full": -825,
+      "delta_latency_s_vs_full": -755.76,
+      "delta_latency_pct_vs_full": -0.262
+    },
+    {
+      "variant": "- App & Trigger Metadata",
+      "removed_group": "app_and_trigger_metadata",
+      "num_features": 21,
+      "k_fallback": 8,
+      "test_roc_auc": 0.99363,
+      "test_log_dt_mae": 0.281,
+      "cold_starts": 343881,
+      "cold_start_rate": 0.173991,
+      "total_cold_start_latency_s": 289328.98,
+      "delta_cold_starts_vs_full": 601,
+      "delta_latency_s_vs_full": 601.26,
+      "delta_latency_pct_vs_full": 0.208
+    },
+    {
+      "variant": "- Safe Fallback (k=0)",
+      "removed_group": "safe_fallback",
+      "num_features": 25,
+      "k_fallback": 0,
+      "test_roc_auc": 0.99511,
+      "test_log_dt_mae": 0.2832,
+      "cold_starts": 343277,
+      "cold_start_rate": 0.173685,
+      "total_cold_start_latency_s": 288724.55,
+      "delta_cold_starts_vs_full": -3,
+      "delta_latency_s_vs_full": -3.17,
+      "delta_latency_pct_vs_full": -0.001
+    }
+  ],
+  "noise_robustness_25gb": [
+    {
+      "noise_level": "sigma=0.00",
+      "sigma": 0.0,
+      "is_random": false,
+      "cold_starts": 343280,
+      "cold_start_rate": 0.173687,
+      "total_cold_start_latency_s": 288727.72,
+      "wasted_memory_gb_hr": 454.56
+    },
+    {
+      "noise_level": "sigma=0.25",
+      "sigma": 0.25,
+      "is_random": false,
+      "cold_starts": 344007,
+      "cold_start_rate": 0.174055,
+      "total_cold_start_latency_s": 289311.63,
+      "wasted_memory_gb_hr": 454.57
+    },
+    {
+      "noise_level": "sigma=0.50",
+      "sigma": 0.5,
+      "is_random": false,
+      "cold_starts": 347185,
+      "cold_start_rate": 0.175663,
+      "total_cold_start_latency_s": 292007.77,
+      "wasted_memory_gb_hr": 454.56
+    },
+    {
+      "noise_level": "sigma=1.00",
+      "sigma": 1.0,
+      "is_random": false,
+      "cold_starts": 359763,
+      "cold_start_rate": 0.182027,
+      "total_cold_start_latency_s": 302750.76,
+      "wasted_memory_gb_hr": 454.57
+    },
+    {
+      "noise_level": "sigma=1.50",
+      "sigma": 1.5,
+      "is_random": false,
+      "cold_starts": 381118,
+      "cold_start_rate": 0.192832,
+      "total_cold_start_latency_s": 320907.99,
+      "wasted_memory_gb_hr": 454.57
+    },
+    {
+      "noise_level": "sigma=2.50",
+      "sigma": 2.5,
+      "is_random": false,
+      "cold_starts": 425663,
+      "cold_start_rate": 0.21537,
+      "total_cold_start_latency_s": 358905.36,
+      "wasted_memory_gb_hr": 454.56
+    },
+    {
+      "noise_level": "random",
+      "sigma": 4.0,
+      "is_random": true,
+      "cold_starts": 589459,
+      "cold_start_rate": 0.298244,
+      "total_cold_start_latency_s": 498310.03,
+      "wasted_memory_gb_hr": 454.58
+    }
+  ],
+  "cold_cost_sensitivity": {
+    "low": [
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.375081,
+        "total_cold_start_latency_s": 312804.33,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.33759,
+        "total_cold_start_latency_s": 281423.77,
+        "latency_reduction_vs_lru_pct": 10.032
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.348479,
+        "total_cold_start_latency_s": 291352.67,
+        "latency_reduction_vs_lru_pct": 6.858
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.336782,
+        "total_cold_start_latency_s": 281300.02,
+        "latency_reduction_vs_lru_pct": 10.072
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.294324,
+        "total_cold_start_latency_s": 245076.77,
+        "latency_reduction_vs_lru_pct": 21.652
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.208964,
+        "total_cold_start_latency_s": 173363.83,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.177753,
+        "total_cold_start_latency_s": 147404.37,
+        "latency_reduction_vs_lru_pct": 14.974
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.180143,
+        "total_cold_start_latency_s": 149918.75,
+        "latency_reduction_vs_lru_pct": 13.524
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.173687,
+        "total_cold_start_latency_s": 144363.86,
+        "latency_reduction_vs_lru_pct": 16.728
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.130565,
+        "total_cold_start_latency_s": 108041.73,
+        "latency_reduction_vs_lru_pct": 37.679
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.106308,
+        "total_cold_start_latency_s": 88149.31,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.080374,
+        "total_cold_start_latency_s": 66702.04,
+        "latency_reduction_vs_lru_pct": 24.331
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.089129,
+        "total_cold_start_latency_s": 74153.94,
+        "latency_reduction_vs_lru_pct": 15.877
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.091245,
+        "total_cold_start_latency_s": 75681.42,
+        "latency_reduction_vs_lru_pct": 14.144
+      },
+      {
+        "cost_model": "low",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.060136,
+        "total_cold_start_latency_s": 50302.95,
+        "latency_reduction_vs_lru_pct": 42.934
+      }
+    ],
+    "medium": [
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.375081,
+        "total_cold_start_latency_s": 625608.66,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.33759,
+        "total_cold_start_latency_s": 562847.53,
+        "latency_reduction_vs_lru_pct": 10.032
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.348479,
+        "total_cold_start_latency_s": 582705.34,
+        "latency_reduction_vs_lru_pct": 6.858
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.336782,
+        "total_cold_start_latency_s": 562600.04,
+        "latency_reduction_vs_lru_pct": 10.072
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.294324,
+        "total_cold_start_latency_s": 490153.53,
+        "latency_reduction_vs_lru_pct": 21.652
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.208964,
+        "total_cold_start_latency_s": 346727.67,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.177753,
+        "total_cold_start_latency_s": 294808.75,
+        "latency_reduction_vs_lru_pct": 14.974
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.180143,
+        "total_cold_start_latency_s": 299837.5,
+        "latency_reduction_vs_lru_pct": 13.524
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.173687,
+        "total_cold_start_latency_s": 288727.72,
+        "latency_reduction_vs_lru_pct": 16.728
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.130565,
+        "total_cold_start_latency_s": 216083.47,
+        "latency_reduction_vs_lru_pct": 37.679
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.106308,
+        "total_cold_start_latency_s": 176298.63,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.080374,
+        "total_cold_start_latency_s": 133404.09,
+        "latency_reduction_vs_lru_pct": 24.331
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.089129,
+        "total_cold_start_latency_s": 148307.87,
+        "latency_reduction_vs_lru_pct": 15.877
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.091245,
+        "total_cold_start_latency_s": 151362.84,
+        "latency_reduction_vs_lru_pct": 14.144
+      },
+      {
+        "cost_model": "medium",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.060136,
+        "total_cold_start_latency_s": 100605.9,
+        "latency_reduction_vs_lru_pct": 42.934
+      }
+    ],
+    "high": [
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.375081,
+        "total_cold_start_latency_s": 1251217.31,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.33759,
+        "total_cold_start_latency_s": 1125695.06,
+        "latency_reduction_vs_lru_pct": 10.032
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.348479,
+        "total_cold_start_latency_s": 1165410.68,
+        "latency_reduction_vs_lru_pct": 6.858
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.336782,
+        "total_cold_start_latency_s": 1125200.08,
+        "latency_reduction_vs_lru_pct": 10.072
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.294324,
+        "total_cold_start_latency_s": 980307.06,
+        "latency_reduction_vs_lru_pct": 21.652
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.208964,
+        "total_cold_start_latency_s": 693455.34,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.177753,
+        "total_cold_start_latency_s": 589617.5,
+        "latency_reduction_vs_lru_pct": 14.974
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.180143,
+        "total_cold_start_latency_s": 599674.99,
+        "latency_reduction_vs_lru_pct": 13.524
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.173687,
+        "total_cold_start_latency_s": 577455.44,
+        "latency_reduction_vs_lru_pct": 16.728
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.130565,
+        "total_cold_start_latency_s": 432166.94,
+        "latency_reduction_vs_lru_pct": 37.679
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.106308,
+        "total_cold_start_latency_s": 352597.25,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.080374,
+        "total_cold_start_latency_s": 266808.17,
+        "latency_reduction_vs_lru_pct": 24.331
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.089129,
+        "total_cold_start_latency_s": 296615.75,
+        "latency_reduction_vs_lru_pct": 15.877
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.091245,
+        "total_cold_start_latency_s": 302725.68,
+        "latency_reduction_vs_lru_pct": 14.144
+      },
+      {
+        "cost_model": "high",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.060136,
+        "total_cold_start_latency_s": 201211.8,
+        "latency_reduction_vs_lru_pct": 42.934
+      }
+    ],
+    "heterogeneous": [
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.375081,
+        "total_cold_start_latency_s": 733908.42,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.33759,
+        "total_cold_start_latency_s": 660184.61,
+        "latency_reduction_vs_lru_pct": 10.045
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.355832,
+        "total_cold_start_latency_s": 634886.36,
+        "latency_reduction_vs_lru_pct": 13.492
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.344323,
+        "total_cold_start_latency_s": 615279.45,
+        "latency_reduction_vs_lru_pct": 16.164
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 10.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.294324,
+        "total_cold_start_latency_s": 569178.75,
+        "latency_reduction_vs_lru_pct": 22.446
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.208964,
+        "total_cold_start_latency_s": 395675.1,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.177753,
+        "total_cold_start_latency_s": 332220.92,
+        "latency_reduction_vs_lru_pct": 16.037
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.185779,
+        "total_cold_start_latency_s": 299583.69,
+        "latency_reduction_vs_lru_pct": 24.285
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.180799,
+        "total_cold_start_latency_s": 293121.48,
+        "latency_reduction_vs_lru_pct": 25.919
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 25.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.130565,
+        "total_cold_start_latency_s": 240543.18,
+        "latency_reduction_vs_lru_pct": 39.207
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "LRU",
+        "cold_start_rate": 0.106308,
+        "total_cold_start_latency_s": 195730.99,
+        "latency_reduction_vs_lru_pct": 0.0
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "W-TinyLFU",
+        "cold_start_rate": 0.080374,
+        "total_cold_start_latency_s": 147073.17,
+        "latency_reduction_vs_lru_pct": 24.86
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "Greedy-Dual (FaasCache)",
+        "cold_start_rate": 0.091164,
+        "total_cold_start_latency_s": 145130.31,
+        "latency_reduction_vs_lru_pct": 25.852
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "LA-GD (Rate-Weighted)",
+        "cold_start_rate": 0.094458,
+        "total_cold_start_latency_s": 149771.51,
+        "latency_reduction_vs_lru_pct": 23.481
+      },
+      {
+        "cost_model": "heterogeneous",
+        "memory_capacity_gb": 50.0,
+        "policy_name": "Belady (Offline)",
+        "cold_start_rate": 0.060136,
+        "total_cold_start_latency_s": 113216.49,
+        "latency_reduction_vs_lru_pct": 42.157
+      }
+    ]
+  }
+}
